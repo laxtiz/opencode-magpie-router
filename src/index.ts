@@ -61,6 +61,17 @@ export function toOpenCodeModel(item: MagpieModel): Model.Info {
       input: item.input,
       output: item.output,
     },
+    cost: item.cost.map((cost) =>
+      Model.Cost.make({
+        ...(cost.tierSize === undefined ? {} : { tier: { type: "context" as const, size: cost.tierSize } }),
+        input: Model.Cost.fields.input.make(cost.input),
+        output: Model.Cost.fields.output.make(cost.output),
+        cache: {
+          read: Model.Cost.fields.cache.fields.read.make(cost.cacheRead),
+          write: Model.Cost.fields.cache.fields.write.make(cost.cacheWrite),
+        },
+      }),
+    ),
     limit: {
       context: item.context,
       input: item.context,

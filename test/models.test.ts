@@ -28,7 +28,74 @@ describe("parseMagpieModels", () => {
         output: ["text"],
         context: 1_048_576,
         outputLimit: 131_072,
+        cost: [],
       },
+    ])
+  })
+
+  test("prefers effective Magpie prices and preserves context tiers", () => {
+    const [model] = parseMagpieModels({
+      data: [
+        {
+          id: "hiyo/gpt-6-astra",
+          magpie_price: {
+            input: 10,
+            output: 50,
+            cache_read: 1,
+            cache_write: 12.5,
+            tiers: [{ above: 272_000, input: 20, output: 75, cache_read: 2, cache_write: 25 }],
+          },
+          pricing: { prompt: "0.000000001", completion: "0.000000001" },
+        },
+      ],
+    })
+
+    expect(model.cost).toEqual([
+      { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 },
+      { input: 20, output: 75, cacheRead: 2, cacheWrite: 25, tierSize: 272_000 },
+    ])
+  })
+
+  test("falls back to OpenRouter per-token pricing", () => {
+    const [model] = parseMagpieModels({
+      data: [
+        {
+          id: "group/glm-5.3-flash",
+          pricing: {
+            prompt: "0.00000011952",
+            completion: "0.00000041831",
+            input_cache_read: "0.00000003436",
+          },
+        },
+      ],
+    })
+
+    expect(model.cost).toHaveLength(1)
+    expect(model.cost[0]?.input).toBeCloseTo(0.11952, 12)
+    expect(model.cost[0]?.output).toBeCloseTo(0.41831, 12)
+    expect(model.cost[0]?.cacheRead).toBeCloseTo(0.03436, 12)
+    expect(model.cost[0]?.cacheWrite).toBe(0)
+  })
+
+  test("keeps explicit zero prices and ignores invalid or missing prices", () => {
+    const models = parseMagpieModels({
+      data: [
+        { id: "free/model", magpie_price: { input: 0, output: 0, cache_read: 0, cache_write: 0 } },
+        { id: "invalid/model", magpie_price: { input: -1, output: 2, cache_read: 0, cache_write: 0 } },
+        {
+          id: "fallback/model",
+          magpie_price: { input: -1, output: 2, cache_read: 0, cache_write: 0 },
+          pricing: { prompt: "0.000001", completion: "0.000002" },
+        },
+        { id: "unknown/model" },
+      ],
+    })
+
+    expect(models.map((model) => model.cost)).toEqual([
+      [{ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }],
+      [],
+      [{ input: 1, output: 2, cacheRead: 0, cacheWrite: 0 }],
+      [],
     ])
   })
 
@@ -64,6 +131,7 @@ describe("parseMagpieModels", () => {
         output: ["decision"],
         context: 128_000,
         outputLimit: 16_384,
+        cost: [],
       },
       {
         id: "cloudflare-jev/@cf/cloudflare/clef",
@@ -74,6 +142,7 @@ describe("parseMagpieModels", () => {
         output: ["decision"],
         context: 128_000,
         outputLimit: 16_384,
+        cost: [],
       },
     ])
   })
@@ -106,6 +175,7 @@ describe("parseMagpieModels", () => {
         output: ["image"],
         context: 128_000,
         outputLimit: 16_384,
+        cost: [],
       },
     ])
   })
@@ -139,7 +209,7 @@ describe("parseMagpieModels", () => {
 
 describe("fetchMagpieModels", () => {
   test("requests chat, decision, and image catalogs with the expected headers", async () => {
-    const seen: Array<{ path: string; authorization: string | null; deciders: string | null }> = []
+    const seen: Array<{ path: string; authorization: string | null; deciders: string | null; prices: string | null }> = []
     const server = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
@@ -149,6 +219,7 @@ describe("fetchMagpieModels", () => {
           path: url.pathname + url.search,
           authorization: request.headers.get("authorization"),
           deciders: request.headers.get("x-magpie-deciders"),
+          prices: request.headers.get("x-magpie-prices"),
         })
         if (url.searchParams.get("kind") === "image") {
           return Response.json({
@@ -163,7 +234,11 @@ describe("fetchMagpieModels", () => {
         }
         return Response.json({
           data: [
-            { id: "chat/test", display_name: "Test" },
+            {
+              id: "chat/test",
+              display_name: "Test",
+              magpie_price: { input: 0.1, output: 0.2, cache_read: 0.01, cache_write: 0.02 },
+            },
             { id: "typesafe/jev-latest", kind: "decision", native_endpoints: ["/v1/systemone"] },
           ],
         })
@@ -173,9 +248,10 @@ describe("fetchMagpieModels", () => {
     try {
       const models = await fetchMagpieModels(`http://127.0.0.1:${server.port}/v1`, "test-key")
       expect(models.map((model) => model.type)).toEqual(["chat", "decision", "image"])
+      expect(models[0]?.cost).toEqual([{ input: 0.1, output: 0.2, cacheRead: 0.01, cacheWrite: 0.02 }])
       expect(seen).toEqual([
-        { path: "/v1/models", authorization: "Bearer test-key", deciders: "1" },
-        { path: "/v1/models?kind=image", authorization: "Bearer test-key", deciders: null },
+        { path: "/v1/models", authorization: "Bearer test-key", deciders: "1", prices: "1" },
+        { path: "/v1/models?kind=image", authorization: "Bearer test-key", deciders: null, prices: "1" },
       ])
     } finally {
       server.stop(true)

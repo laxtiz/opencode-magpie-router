@@ -1,5 +1,13 @@
 export type MagpieModelType = "chat" | "decision" | "image"
 
+export interface MagpieCost {
+  readonly input: number
+  readonly output: number
+  readonly cacheRead: number
+  readonly cacheWrite: number
+  readonly tierSize?: number
+}
+
 export interface MagpieModel {
   readonly id: string
   readonly name: string
@@ -9,6 +17,7 @@ export interface MagpieModel {
   readonly output: string[]
   readonly context: number
   readonly outputLimit: number
+  readonly cost: MagpieCost[]
 }
 
 export class MagpieAPIError extends Error {
@@ -35,6 +44,66 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function positiveInteger(value: unknown): number | undefined {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return undefined
   return Math.floor(value)
+}
+
+function nonNegativeNumber(value: unknown): number | undefined {
+  if (typeof value !== "number" && typeof value !== "string") return undefined
+  if (typeof value === "string" && value.trim() === "") return undefined
+  const number = Number(value)
+  return Number.isFinite(number) && number >= 0 ? number : undefined
+}
+
+function priceParts(
+  raw: Record<string, unknown>,
+  fields: { input: string; output: string; cacheRead: string; cacheWrite: string },
+  scale = 1,
+): Omit<MagpieCost, "tierSize"> | undefined {
+  const input = nonNegativeNumber(raw[fields.input])
+  const output = nonNegativeNumber(raw[fields.output])
+  if (input === undefined || output === undefined) return undefined
+
+  const cost = {
+    input: input * scale,
+    output: output * scale,
+    cacheRead: (nonNegativeNumber(raw[fields.cacheRead]) ?? 0) * scale,
+    cacheWrite: (nonNegativeNumber(raw[fields.cacheWrite]) ?? 0) * scale,
+  }
+  if (Object.values(cost).some((value) => !Number.isFinite(value))) return undefined
+  return cost
+}
+
+/** Prefer Magpie's effective USD/million-token price over OpenRouter's USD/token fallback. */
+function magpieCost(raw: Record<string, unknown>): MagpieCost[] {
+  const effective = isRecord(raw.magpie_price) ? raw.magpie_price : undefined
+  const base = effective
+    ? priceParts(effective, { input: "input", output: "output", cacheRead: "cache_read", cacheWrite: "cache_write" })
+    : undefined
+  if (base) {
+    const costs: MagpieCost[] = [base]
+    const tiers = effective?.tiers
+    if (Array.isArray(tiers)) {
+      for (const tier of tiers) {
+        if (!isRecord(tier)) continue
+        const size = positiveInteger(tier.above)
+        const parts = priceParts(tier, {
+          input: "input",
+          output: "output",
+          cacheRead: "cache_read",
+          cacheWrite: "cache_write",
+        })
+        if (size !== undefined && parts) costs.push({ ...parts, tierSize: size })
+      }
+    }
+    return costs
+  }
+
+  if (!isRecord(raw.pricing)) return []
+  const fallback = priceParts(
+    raw.pricing,
+    { input: "prompt", output: "completion", cacheRead: "input_cache_read", cacheWrite: "input_cache_write" },
+    1_000_000,
+  )
+  return fallback ? [fallback] : []
 }
 
 function stringArray(value: unknown): string[] | undefined {
@@ -127,6 +196,7 @@ export function parseMagpieModels(payload: unknown): MagpieModel[] {
       output: type === "chat" ? ["text"] : type === "decision" ? ["decision"] : ["image"],
       context,
       outputLimit,
+      cost: magpieCost(raw),
     })
   }
 
@@ -154,6 +224,7 @@ async function requestMagpieModels(
     const headers: Record<string, string> = {
       Accept: "application/json",
       Authorization: `Bearer ${apiKey}`,
+      "X-Magpie-Prices": "1",
     }
     if (includeDeciders) headers["X-Magpie-Deciders"] = "1"
 

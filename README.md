@@ -8,6 +8,7 @@ OpenCode V2 plugin that connects Magpie Router's OpenAI-compatible chat, decisio
 - Per-account `base_url` saved by OpenCode's credential store
 - Automatic environment-variable detection
 - Dynamic chat, decision, and image model discovery from `GET /v1/models`
+- Effective Magpie pricing, including cache rates and context tiers when available
 - OpenAI-compatible Chat Completions and System One decisions
 - Experimental image generation through OpenCode's `generate_image` tool
 - Uses OpenAI-compatible runtimes, with dedicated decision and image package entrypoints
@@ -148,6 +149,12 @@ opencode run --standalone \
   -m magpie/group/step-3.7-flash \
   "只回复 OK"
 ```
+
+## Pricing
+
+The plugin requests model prices with `X-Magpie-Prices: 1`. Magpie's effective `magpie_price` values are already in USD per million tokens and take precedence over OpenRouter-style `pricing` values, which are converted from USD per token. Cache read/write rates and long-context tiers are mapped to OpenCode's model costs.
+
+Models without a published price remain unpriced rather than being treated as free. Magpie's current image catalog does not expose prices, so image models normally have no cost data.
 
 ## Development
 
