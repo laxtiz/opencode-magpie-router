@@ -1,6 +1,9 @@
-export interface MagpieChatModel {
+export type MagpieModelType = "chat" | "decision" | "image"
+
+export interface MagpieModel {
   readonly id: string
   readonly name: string
+  readonly type: MagpieModelType
   readonly tools: boolean
   readonly input: string[]
   readonly output: string[]
@@ -21,6 +24,9 @@ export class MagpieAPIError extends Error {
 const DEFAULT_CONTEXT = 128_000
 const DEFAULT_OUTPUT_LIMIT = 16_384
 const REQUEST_TIMEOUT_MS = 15_000
+const CHAT_INPUT_TYPES = new Set(["text", "image", "pdf"])
+const DECISION_INPUT_TYPES = new Set(["text", "image", "audio", "video"])
+const IMAGE_INPUT_TYPES = new Set(["text", "image"])
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -33,7 +39,9 @@ function positiveInteger(value: unknown): number | undefined {
 
 function stringArray(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined
-  return value.filter((item): item is string => typeof item === "string" && item.trim() !== "")
+  return value
+    .filter((item): item is string => typeof item === "string" && item.trim() !== "")
+    .map((item) => item.trim())
 }
 
 function firstString(...values: unknown[]): string | undefined {
@@ -43,30 +51,66 @@ function firstString(...values: unknown[]): string | undefined {
   return undefined
 }
 
-/** Convert Magpie's /models response into the subset needed for chat models. */
-export function parseMagpieModels(payload: unknown): MagpieChatModel[] {
+function normalizeModality(value: string): string {
+  const normalized = value.trim().toLowerCase()
+  if (normalized.startsWith("text/")) return "text"
+  if (normalized.startsWith("image/")) return "image"
+  if (normalized.startsWith("audio/")) return "audio"
+  if (normalized.startsWith("video/")) return "video"
+  if (normalized === "application/pdf") return "pdf"
+  return normalized
+}
+
+function modalityArray(value: unknown): string[] | undefined {
+  return stringArray(value)?.map(normalizeModality)
+}
+
+function modelType(
+  raw: Record<string, unknown>,
+  rawType: string | undefined,
+  output: string[] | undefined,
+  nativeEndpoints: string[],
+): MagpieModelType | undefined {
+  const kind = firstString(raw.kind)?.toLowerCase()
+  if (kind === "decision" || rawType === "decision" || nativeEndpoints.includes("/v1/systemone")) return "decision"
+  if (kind === "image" || rawType === "image") return "image"
+  if (kind !== undefined && kind !== "chat") return undefined
+  if (output?.includes("image") || nativeEndpoints.some((endpoint) => endpoint.includes("/images/"))) return "image"
+  return "chat"
+}
+
+function modelInput(type: MagpieModelType, value: unknown): string[] {
+  const allowed = type === "chat" ? CHAT_INPUT_TYPES : type === "decision" ? DECISION_INPUT_TYPES : IMAGE_INPUT_TYPES
+  const input = (modalityArray(value) ?? []).filter((item) => allowed.has(item))
+  if (!input.includes("text")) input.unshift("text")
+  return input
+}
+
+/** Convert Magpie's /models response into the chat, decision, and image models OpenCode can use. */
+export function parseMagpieModels(payload: unknown): MagpieModel[] {
   if (!isRecord(payload) || !Array.isArray(payload.data)) {
     throw new MagpieAPIError("Magpie Router returned an invalid /models response")
   }
 
-  const models = new Map<string, MagpieChatModel>()
+  const models = new Map<string, MagpieModel>()
 
   for (const raw of payload.data) {
     if (!isRecord(raw)) continue
-    if (typeof raw.type === "string" && raw.type !== "model" && raw.type !== "chat") continue
+    const rawType = firstString(raw.type)?.toLowerCase()
+    if (rawType && rawType !== "model" && rawType !== "chat" && rawType !== "decision" && rawType !== "image") continue
 
     const id = firstString(raw.id)
     if (!id || models.has(id)) continue
 
     const modalities = isRecord(raw.modalities) ? raw.modalities : undefined
-    const rawOutput = stringArray(modalities?.output)
-    if (rawOutput && !rawOutput.includes("text")) continue
-
-    const input = (stringArray(modalities?.input) ?? []).filter((item) => item === "text" || item === "image")
-    if (!input.includes("text")) input.unshift("text")
+    const rawOutput = modalityArray(modalities?.output) ?? modalityArray(raw.output_modalities)
+    const nativeEndpoints = stringArray(raw.native_endpoints) ?? []
+    const type = modelType(raw, rawType, rawOutput, nativeEndpoints)
+    if (!type) continue
+    if (type === "chat" && rawOutput && !rawOutput.includes("text")) continue
 
     const supportedParameters = stringArray(raw.supported_parameters) ?? []
-    const tools = raw.tool_call === true || supportedParameters.includes("tools")
+    const tools = type === "chat" && (raw.tool_call === true || supportedParameters.includes("tools"))
     const context =
       positiveInteger(raw.context_length) ??
       positiveInteger(raw.context_window) ??
@@ -77,9 +121,10 @@ export function parseMagpieModels(payload: unknown): MagpieChatModel[] {
     models.set(id, {
       id,
       name: firstString(raw.display_name, raw.magpie_label, id) ?? id,
+      type,
       tools,
-      input,
-      output: ["text"],
+      input: modelInput(type, modalities?.input ?? raw.input_modalities),
+      output: type === "chat" ? ["text"] : type === "decision" ? ["decision"] : ["image"],
       context,
       outputLimit,
     })
@@ -88,11 +133,12 @@ export function parseMagpieModels(payload: unknown): MagpieChatModel[] {
   return Array.from(models.values())
 }
 
-export async function fetchMagpieModels(
-  baseURL: string,
+async function requestMagpieModels(
+  url: string,
   apiKey: string,
+  includeDeciders: boolean,
   parentSignal?: AbortSignal,
-): Promise<MagpieChatModel[]> {
+): Promise<unknown> {
   const controller = new AbortController()
   const forwardAbort = () => controller.abort(parentSignal?.reason)
   if (parentSignal?.aborted) forwardAbort()
@@ -105,26 +151,22 @@ export async function fetchMagpieModels(
   }, REQUEST_TIMEOUT_MS)
 
   try {
-    const response = await fetch(`${baseURL}/models`, {
-      headers: {
-        Accept: "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      signal: controller.signal,
-    })
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+      Authorization: `Bearer ${apiKey}`,
+    }
+    if (includeDeciders) headers["X-Magpie-Deciders"] = "1"
 
+    const response = await fetch(url, { headers, signal: controller.signal })
     if (!response.ok) {
-      throw new MagpieAPIError(`Magpie Router /models returned HTTP ${response.status}`, response.status)
+      throw new MagpieAPIError(`Magpie Router ${new URL(url).pathname} returned HTTP ${response.status}`, response.status)
     }
 
-    let payload: unknown
     try {
-      payload = await response.json()
+      return await response.json()
     } catch {
       throw new MagpieAPIError("Magpie Router returned invalid JSON from /models")
     }
-
-    return parseMagpieModels(payload)
   } catch (error) {
     if (timedOut) throw new MagpieAPIError("Magpie Router /models request timed out")
     throw error
@@ -132,4 +174,25 @@ export async function fetchMagpieModels(
     clearTimeout(timeout)
     parentSignal?.removeEventListener("abort", forwardAbort)
   }
+}
+
+export async function fetchMagpieModels(
+  baseURL: string,
+  apiKey: string,
+  parentSignal?: AbortSignal,
+  includeImages = true,
+): Promise<MagpieModel[]> {
+  const requests = [requestMagpieModels(`${baseURL}/models`, apiKey, true, parentSignal)]
+  if (includeImages) {
+    requests.push(requestMagpieModels(`${baseURL}/models?kind=image`, apiKey, false, parentSignal))
+  }
+
+  const payloads = await Promise.all(requests)
+  const models = new Map<string, MagpieModel>()
+  for (const payload of payloads) {
+    for (const model of parseMagpieModels(payload)) {
+      if (!models.has(model.id)) models.set(model.id, model)
+    }
+  }
+  return Array.from(models.values())
 }

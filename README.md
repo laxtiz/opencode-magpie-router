@@ -1,14 +1,16 @@
 # opencode-magpie-router
 
-OpenCode V2 plugin that connects Magpie Router's OpenAI-compatible chat API.
+OpenCode V2 plugin that connects Magpie Router's OpenAI-compatible chat, decision, and image APIs.
 
 ## Features
 
 - Native `/connect` and `opencode auth login` API-key login
 - Per-account `base_url` saved by OpenCode's credential store
 - Automatic environment-variable detection
-- Dynamic chat-model discovery from `GET /v1/models`
-- OpenAI-compatible Chat Completions through `@opencode/ai/providers/openai-compatible`
+- Dynamic chat, decision, and image model discovery from `GET /v1/models`
+- OpenAI-compatible Chat Completions and System One decisions
+- Experimental image generation through OpenCode's `generate_image` tool
+- Uses OpenAI-compatible runtimes, with dedicated decision and image package entrypoints
 
 No API key is stored in this project or in `opencode.json`.
 
@@ -32,6 +34,18 @@ Register the plugin in `~/.config/opencode/opencode.jsonc` (or `opencode.json`):
 ```
 
 `baseURL` is optional. The built-in default is `http://127.0.0.1:3425/v1`.
+
+Set `enableImageModels` to `false` to skip Magpie's image catalog. Decision models are always discovered.
+
+```jsonc
+{
+  "options": {
+    "baseURL": "http://192.168.31.16:3425/v1",
+    "refreshIntervalMs": 300000,
+    "enableImageModels": true
+  }
+}
+```
 
 Endpoint precedence:
 
@@ -86,6 +100,35 @@ opencode --standalone
 ```
 
 A saved account takes precedence over an environment connection.
+
+## Decision models
+
+The plugin requests Magpie's model list with `X-Magpie-Deciders: 1` and registers decision models with OpenCode's `decision` type. They use the System One endpoint at `/v1/systemone` and do not appear as ordinary chat sessions in `/models`.
+
+Example decision model IDs:
+
+```text
+magpie/vllm-sr/vllm-sr/d3-ultra
+magpie/typesafe/jev-latest
+magpie/cloudflare-jev/@cf/cloudflare/clef
+```
+
+## Image models
+
+Image models are discovered separately from `GET /v1/models?kind=image` and registered with OpenCode's `image` type. They power the experimental `generate_image` tool instead of appearing in the normal `/models` session selector.
+
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "experimental": {
+    "image_generate": {
+      "model": "magpie/minimax-code/MiniMax-Image"
+    }
+  }
+}
+```
+
+Embedding, rerank, video, realtime, and transcription models are intentionally not registered.
 
 ## Model references
 

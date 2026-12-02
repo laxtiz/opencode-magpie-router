@@ -1,16 +1,22 @@
 import type { ConnectionInfo } from "@opencode/client"
 import { Model, Plugin, Provider } from "@opencode/plugin"
 import { API_KEY_ENV_VARS, DEFAULT_BASE_URL, resolveBaseURL } from "./config.ts"
-import { fetchMagpieModels, MagpieAPIError, type MagpieChatModel } from "./models.ts"
+import { fetchMagpieModels, MagpieAPIError, type MagpieModel } from "./models.ts"
 
 const INTEGRATION_ID = "magpie"
 const PROVIDER_ID = Provider.ID.make("magpie")
 const PROVIDER_PACKAGE = "@opencode/ai/providers/openai-compatible"
+const MODEL_PACKAGES = {
+  chat: PROVIDER_PACKAGE,
+  decision: `${PROVIDER_PACKAGE}/decisions`,
+  image: `${PROVIDER_PACKAGE}/images`,
+} as const
 const DEFAULT_REFRESH_INTERVAL_MS = 5 * 60_000
 
 interface PluginOptions {
   readonly baseURL?: unknown
   readonly refreshIntervalMs?: unknown
+  readonly enableImageModels?: unknown
 }
 
 interface PluginState {
@@ -41,13 +47,15 @@ function fingerprint(...parts: Array<string | undefined>): string {
   return (hash >>> 0).toString(16)
 }
 
-function toOpenCodeModel(item: MagpieChatModel): Model.Info {
+export function toOpenCodeModel(item: MagpieModel): Model.Info {
   const id = Model.ID.make(item.id)
   return {
     ...Model.Info.default(PROVIDER_ID, id),
     id,
     modelID: id,
     name: item.name,
+    type: item.type,
+    package: MODEL_PACKAGES[item.type],
     capabilities: {
       tools: item.tools,
       input: item.input,
@@ -73,6 +81,7 @@ export default Plugin.define({
   id: "opencode.magpie-router",
   async setup(ctx) {
     const options = (ctx.options ?? {}) as PluginOptions
+    const includeImages = options.enableImageModels !== false
     const initialBaseURL =
       resolveBaseURL({
         optionBaseURL: options.baseURL,
@@ -160,10 +169,10 @@ export default Plugin.define({
           return
         }
 
-        const nextFingerprint = fingerprint(connectionKey(connection), baseURL, apiKey)
+        const nextFingerprint = fingerprint(connectionKey(connection), baseURL, apiKey, String(includeImages))
         if (state.fingerprint === nextFingerprint) return
 
-        const discovered = await fetchMagpieModels(baseURL, apiKey, controller.signal)
+        const discovered = await fetchMagpieModels(baseURL, apiKey, controller.signal, includeImages)
         if (stopped) return
 
         state.connection = connection
