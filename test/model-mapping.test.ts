@@ -13,6 +13,7 @@ function model(type: MagpieModel["type"]): MagpieModel {
     context: 128_000,
     outputLimit: 16_384,
     cost: [],
+    reasoningLevels: [],
   }
 }
 
@@ -30,6 +31,19 @@ describe("toOpenCodeModel", () => {
       type: "image",
       package: "@opencode/ai/providers/openai-compatible/images",
     })
+  })
+
+  test("maps reasoning levels to OpenCode variants", () => {
+    const mapped = toOpenCodeModel({
+      ...model("chat"),
+      reasoningLevels: ["low", "high", "max"],
+    })
+
+    expect(mapped.variants.map((variant) => ({ id: String(variant.id), settings: variant.settings }))).toEqual([
+      { id: "low", settings: { reasoningEffort: "low" } },
+      { id: "high", settings: { reasoningEffort: "high" } },
+      { id: "max", settings: { reasoningEffort: "max" } },
+    ])
   })
 
   test("maps effective prices and context tiers to OpenCode costs", () => {

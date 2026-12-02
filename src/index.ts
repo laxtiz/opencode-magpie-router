@@ -72,6 +72,10 @@ export function toOpenCodeModel(item: MagpieModel): Model.Info {
         },
       }),
     ),
+    variants: item.reasoningLevels.map((effort) => ({
+      id: Model.VariantID.make(effort),
+      settings: { reasoningEffort: effort },
+    })),
     limit: {
       context: item.context,
       input: item.context,

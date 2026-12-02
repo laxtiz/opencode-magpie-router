@@ -18,6 +18,7 @@ export interface MagpieModel {
   readonly context: number
   readonly outputLimit: number
   readonly cost: MagpieCost[]
+  readonly reasoningLevels: string[]
 }
 
 export class MagpieAPIError extends Error {
@@ -120,6 +121,17 @@ function firstString(...values: unknown[]): string | undefined {
   return undefined
 }
 
+function reasoningLevels(raw: Record<string, unknown>): string[] {
+  const supported = raw.supported_reasoning_levels
+  if (Array.isArray(supported)) {
+    const levels = supported
+      .map((item) => (isRecord(item) ? firstString(item.effort) : firstString(item)))
+      .filter((item): item is string => item !== undefined)
+    if (levels.length > 0) return Array.from(new Set(levels))
+  }
+  return Array.from(new Set(stringArray(raw.reasoning_levels) ?? []))
+}
+
 function normalizeModality(value: string): string {
   const normalized = value.trim().toLowerCase()
   if (normalized.startsWith("text/")) return "text"
@@ -197,6 +209,7 @@ export function parseMagpieModels(payload: unknown): MagpieModel[] {
       context,
       outputLimit,
       cost: magpieCost(raw),
+      reasoningLevels: reasoningLevels(raw),
     })
   }
 

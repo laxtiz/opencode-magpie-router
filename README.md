@@ -9,6 +9,7 @@ OpenCode V2 plugin that connects Magpie Router's OpenAI-compatible chat, decisio
 - Automatic environment-variable detection
 - Dynamic chat, decision, and image model discovery from `GET /v1/models`
 - Effective Magpie pricing, including cache rates and context tiers when available
+- Reasoning effort variants discovered from Magpie
 - OpenAI-compatible Chat Completions and System One decisions
 - Experimental image generation through OpenCode's `generate_image` tool
 - Uses OpenAI-compatible runtimes, with dedicated decision and image package entrypoints
@@ -149,6 +150,10 @@ opencode run --standalone \
   -m magpie/group/step-3.7-flash \
   "只回复 OK"
 ```
+
+## Reasoning levels
+
+Magpie's `supported_reasoning_levels` are registered as OpenCode model variants, with `reasoning_levels` as a fallback. Selecting a variant sets `reasoningEffort`, which the OpenAI-compatible chat runtime sends as `reasoning_effort`. Model references can select one directly, for example `magpie/group/glm-5.3-flash#high`.
 
 ## Pricing
 

@@ -29,7 +29,31 @@ describe("parseMagpieModels", () => {
         context: 1_048_576,
         outputLimit: 131_072,
         cost: [],
+        reasoningLevels: [],
       },
+    ])
+  })
+
+  test("extracts supported reasoning levels and falls back to plain levels", () => {
+    const models = parseMagpieModels({
+      data: [
+        {
+          id: "group/glm-5.3-flash",
+          reasoning: true,
+          reasoning_levels: ["low"],
+          supported_reasoning_levels: [{ effort: "high" }, { effort: "max" }, { effort: "high" }],
+        },
+        {
+          id: "group/step-3.7-flash",
+          reasoning: true,
+          reasoning_levels: ["low", "medium", "high"],
+        },
+      ],
+    })
+
+    expect(models.map((model) => model.reasoningLevels)).toEqual([
+      ["high", "max"],
+      ["low", "medium", "high"],
     ])
   })
 
@@ -132,6 +156,7 @@ describe("parseMagpieModels", () => {
         context: 128_000,
         outputLimit: 16_384,
         cost: [],
+        reasoningLevels: [],
       },
       {
         id: "cloudflare-jev/@cf/cloudflare/clef",
@@ -143,6 +168,7 @@ describe("parseMagpieModels", () => {
         context: 128_000,
         outputLimit: 16_384,
         cost: [],
+        reasoningLevels: [],
       },
     ])
   })
@@ -176,6 +202,7 @@ describe("parseMagpieModels", () => {
         context: 128_000,
         outputLimit: 16_384,
         cost: [],
+        reasoningLevels: [],
       },
     ])
   })
