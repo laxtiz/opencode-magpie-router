@@ -1,0 +1,33 @@
+{
+  "name": "opencode-magpie-router",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OpenCode V2 plugin for Magpie Router OpenAI-compatible chat models",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "magpie",
+    "openai-compatible"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@opencode/client": "2.4.2",
+    "@opencode/plugin": "2.4.2"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.2.0",
+    "typescript": "^5.9.0"
+  }
+}
