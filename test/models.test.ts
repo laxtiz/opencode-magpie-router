@@ -8,6 +8,7 @@ describe("parseMagpieModels", () => {
         {
           id: "group/step-3.7-flash",
           display_name: "Step 3.7 Flash",
+          magpie_label: "Step 3.7 Flash · routing group",
           type: "model",
           tool_call: true,
           context_length: 1_048_576,
@@ -20,7 +21,7 @@ describe("parseMagpieModels", () => {
     expect(models).toEqual([
       {
         id: "group/step-3.7-flash",
-        name: "Step 3.7 Flash",
+        name: "Step 3.7 Flash · routing group",
         type: "chat",
         tools: true,
         input: ["text", "image", "pdf"],

@@ -120,7 +120,7 @@ export function parseMagpieModels(payload: unknown): MagpieModel[] {
 
     models.set(id, {
       id,
-      name: firstString(raw.display_name, raw.magpie_label, id) ?? id,
+      name: firstString(raw.magpie_label, raw.display_name, id) ?? id,
       type,
       tools,
       input: modelInput(type, modalities?.input ?? raw.input_modalities),
