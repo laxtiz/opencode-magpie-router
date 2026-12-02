@@ -8,6 +8,7 @@ OpenCode V2 plugin that connects Magpie Router's OpenAI-compatible chat, decisio
 - Per-account `base_url` saved by OpenCode's credential store
 - Automatic environment-variable detection
 - Dynamic chat, decision, and image model discovery from `GET /v1/models`
+- Full advertised chat input modalities, including audio and video when Magpie reports them
 - Effective Magpie pricing, including cache rates and context tiers when available
 - Reasoning effort variants discovered from Magpie
 - OpenAI-compatible Chat Completions and System One decisions
@@ -150,6 +151,10 @@ opencode run --standalone \
   -m magpie/group/step-3.7-flash \
   "只回复 OK"
 ```
+
+## Multimodal input
+
+The plugin preserves Magpie's advertised chat input modalities: `text`, `image`, `audio`, `video`, and `pdf`. OpenCode's current V2 session attachment pipeline only forwards UTF-8 text, PNG/JPEG/GIF/WebP images, and PDFs; audio and video attachments are not currently included in model requests. The OpenAI-compatible chat runtime can serialize image, video, and PDF media, but not audio.
 
 ## Reasoning levels
 

@@ -34,7 +34,7 @@ export class MagpieAPIError extends Error {
 const DEFAULT_CONTEXT = 128_000
 const DEFAULT_OUTPUT_LIMIT = 16_384
 const REQUEST_TIMEOUT_MS = 15_000
-const CHAT_INPUT_TYPES = new Set(["text", "image", "pdf"])
+const CHAT_INPUT_TYPES = new Set(["text", "image", "audio", "video", "pdf"])
 const DECISION_INPUT_TYPES = new Set(["text", "image", "audio", "video"])
 const IMAGE_INPUT_TYPES = new Set(["text", "image"])
 

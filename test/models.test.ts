@@ -24,13 +24,33 @@ describe("parseMagpieModels", () => {
         name: "Step 3.7 Flash · routing group",
         type: "chat",
         tools: true,
-        input: ["text", "image", "pdf"],
+        input: ["text", "image", "video", "pdf"],
         output: ["text"],
         context: 1_048_576,
         outputLimit: 131_072,
         cost: [],
         reasoningLevels: [],
       },
+    ])
+  })
+
+  test("preserves all advertised chat input modalities", () => {
+    const models = parseMagpieModels({
+      data: [
+        {
+          id: "stepfun-cn/step-5",
+          modalities: { input: ["text", "image", "video"], output: ["text"] },
+        },
+        {
+          id: "coarena/gemini-3-8-flash",
+          modalities: { input: ["text", "image", "audio", "video", "pdf", "embedding"], output: ["text"] },
+        },
+      ],
+    })
+
+    expect(models.map((model) => model.input)).toEqual([
+      ["text", "image", "video"],
+      ["text", "image", "audio", "video", "pdf"],
     ])
   })
 
