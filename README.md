@@ -17,24 +17,32 @@ OpenCode V2 plugin that connects Magpie Router's OpenAI-compatible chat, decisio
 
 No API key is stored in this project or in `opencode.json`.
 
-## Configuration
+## Install
 
-Register the plugin in `~/.config/opencode/opencode.jsonc` (or `opencode.json`):
+Install the plugin from GitHub into OpenCode's global configuration:
+
+```bash
+opencode plugin add github:laxtiz/opencode-magpie-router
+```
+
+To pass plugin options, edit the entry in `~/.config/opencode/opencode.jsonc` (or `opencode.json`) to the object form:
 
 ```jsonc
 {
   "$schema": "https://opencode.ai/config.json",
   "plugins": [
     {
-      "package": "/home/laxtiz/Projects/opencode-magpie-router",
+      "package": "github:laxtiz/opencode-magpie-router",
       "options": {
-        "baseURL": "http://192.168.31.16:3425/v1",
+        "baseURL": "http://127.0.0.1:3425/v1",
         "refreshIntervalMs": 300000
       }
     }
   ]
 }
 ```
+
+For a local checkout, point `package` at the absolute path of the cloned directory instead, for example `/path/to/opencode-magpie-router`.
 
 `baseURL` is optional. The built-in default is `http://127.0.0.1:3425/v1`.
 
@@ -43,7 +51,7 @@ Set `enableImageModels` to `false` to skip Magpie's image catalog. Decision mode
 ```jsonc
 {
   "options": {
-    "baseURL": "http://192.168.31.16:3425/v1",
+    "baseURL": "http://127.0.0.1:3425/v1",
     "refreshIntervalMs": 300000,
     "enableImageModels": true
   }
@@ -71,7 +79,7 @@ CLI:
 
 ```bash
 opencode auth login magpie --method key \
-  --answer base_url=http://192.168.31.16:3425/v1
+  --answer base_url=http://127.0.0.1:3425/v1
 ```
 
 The CLI then prompts for the API key in an interactive terminal.
@@ -91,14 +99,14 @@ For OpenCode's shared background service:
 
 ```bash
 opencode service set env MAGPIE_API_KEY '<your-key>'
-opencode service set env MAGPIE_BASE_URL 'http://192.168.31.16:3425/v1'
+opencode service set env MAGPIE_BASE_URL 'http://127.0.0.1:3425/v1'
 ```
 
 For a one-off private server:
 
 ```bash
 MAGPIE_API_KEY='<your-key>' \
-MAGPIE_BASE_URL='http://192.168.31.16:3425/v1' \
+MAGPIE_BASE_URL='http://127.0.0.1:3425/v1' \
 opencode --standalone
 ```
 
