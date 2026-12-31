@@ -34,6 +34,39 @@ describe("parseMagpieModels", () => {
     ])
   })
 
+  test("adds a provider suffix when magpie_label is missing", () => {
+    const models = parseMagpieModels({
+      data: [
+        {
+          id: "group/glm-5.3-flash",
+          display_name: "GLM-5.3-Flash",
+          owned_by: "zcode",
+        },
+        {
+          id: "zcode/GLM-5.3-Flash",
+          display_name: "GLM-5.3-Flash",
+          owned_by: "zcode",
+        },
+        {
+          id: "loomy/GLM-5.3-Flash",
+          display_name: "GLM-5.3-Flash",
+          owned_by: "loomy",
+        },
+        {
+          id: "raccoon/sn-glm-5-3-flash",
+          display_name: "GLM-5.3-Flash",
+        },
+      ],
+    })
+
+    expect(models.map((model) => model.name)).toEqual([
+      "GLM-5.3-Flash · routing group",
+      "GLM-5.3-Flash · zcode",
+      "GLM-5.3-Flash · loomy",
+      "GLM-5.3-Flash · raccoon",
+    ])
+  })
+
   test("preserves all advertised chat input modalities", () => {
     const models = parseMagpieModels({
       data: [
@@ -168,7 +201,7 @@ describe("parseMagpieModels", () => {
     expect(models).toEqual([
       {
         id: "vllm-sr/vllm-sr/d3-ultra",
-        name: "vLLM-SR d3-ultra",
+        name: "vLLM-SR d3-ultra · vllm-sr",
         type: "decision",
         tools: false,
         input: ["text"],
@@ -180,7 +213,7 @@ describe("parseMagpieModels", () => {
       },
       {
         id: "cloudflare-jev/@cf/cloudflare/clef",
-        name: "Clef",
+        name: "Clef · cloudflare-jev",
         type: "decision",
         tools: false,
         input: ["text", "image"],
@@ -214,7 +247,7 @@ describe("parseMagpieModels", () => {
     expect(models).toEqual([
       {
         id: "minimax-code/MiniMax-Image",
-        name: "MiniMax Image",
+        name: "MiniMax Image · minimax-code",
         type: "image",
         tools: false,
         input: ["text", "image"],

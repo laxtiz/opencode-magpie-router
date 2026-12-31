@@ -135,7 +135,7 @@ Embedding, rerank, video, realtime, and transcription models are intentionally n
 
 ## Model references
 
-OpenCode display names prefer Magpie's `magpie_label` (for example, `GLM-5.3-Flash · Zcode`) so models with the same display name remain distinguishable. Missing labels fall back to `display_name`, then the model ID.
+OpenCode display names prefer Magpie's `magpie_label`. When it is missing, the plugin appends the supplier from `owned_by` or the model ID prefix, for example `GLM-5.3-Flash · zcode`. Routing-group models use only a `routing group` suffix, for example `GLM-5.3-Flash · routing group`.
 
 Magpie model IDs are preserved, including upstream prefixes:
 

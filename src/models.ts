@@ -121,6 +121,20 @@ function firstString(...values: unknown[]): string | undefined {
   return undefined
 }
 
+function modelName(raw: Record<string, unknown>, id: string): string {
+  const label = firstString(raw.magpie_label)
+  if (label) return label
+
+  const displayName = firstString(raw.display_name)
+  if (!displayName) return id
+
+  if (id.startsWith("group/")) return `${displayName} · routing group`
+
+  const provider = firstString(raw.owned_by) ?? id.split("/")[0]
+  if (!provider || provider === id) return displayName
+  return `${displayName} · ${provider}`
+}
+
 function reasoningLevels(raw: Record<string, unknown>): string[] {
   const supported = raw.supported_reasoning_levels
   if (Array.isArray(supported)) {
@@ -201,7 +215,7 @@ export function parseMagpieModels(payload: unknown): MagpieModel[] {
 
     models.set(id, {
       id,
-      name: firstString(raw.magpie_label, raw.display_name, id) ?? id,
+      name: modelName(raw, id),
       type,
       tools,
       input: modelInput(type, modalities?.input ?? raw.input_modalities),
